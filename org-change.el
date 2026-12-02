@@ -2,7 +2,7 @@
 
 ;; Copyright (C) 2023-2026 Stefano Ghirlanda
 
-;; Version: 0.19.0
+;; Version: 0.20.0
 ;; Package-Requires: ((emacs "29.1"))
 ;; URL: https://github.com/drghirlanda/org-change
 ;; Keywords: wp, convenience
@@ -1331,6 +1331,11 @@ An id string shows only that author's changes; the symbol
 `unattributed' shows only changes with no author; nil shows every
 change.")
 
+(defvar-local org-change-overview--tick nil
+  "Value of `buffer-chars-modified-tick' in the source at the last render.
+Read when the overview window is selected or left, so that a list
+the text has outgrown is rebuilt rather than shown stale.")
+
 (defun org-change--author-label (id)
   "Return a completion label for author ID: \"ID  (Name)\", or \"ID\".
 The name comes from `org-change-authors'; an id that is not
@@ -1466,7 +1471,33 @@ the cursor holds on screen."
       (forward-line -1))
     (when window
       (set-window-point window (point)))
+    (setq org-change-overview--tick
+	  (and (buffer-live-p source) (buffer-chars-modified-tick source)))
     (set-buffer-modified-p nil)))
+
+(defun org-change-overview--refresh-if-stale ()
+  "Re-render the overview if its source has been edited since the last render.
+Cheap enough to call on every window selection: the source's
+modification tick is compared, and the list is rebuilt only when
+the text has actually moved on."
+  (let ((source org-change-overview--source))
+    (when (and (buffer-live-p source)
+	       (not (equal org-change-overview--tick
+			   (buffer-chars-modified-tick source))))
+      (org-change-overview--render))))
+
+(defun org-change-overview--selection-change (window)
+  "Keep the overview in step with its source, on entering or leaving WINDOW.
+Run from `window-selection-change-functions', buffer-locally in
+the overview, so it fires whenever that window is selected or
+deselected.  Edits to the text -- a change added, a comment
+written, a line moved -- do not refresh the list as they happen;
+noticing them when the cursor crosses into or out of the window
+means the list is current whenever it is being used."
+  (when (window-live-p window)
+    (with-current-buffer (window-buffer window)
+      (when (derived-mode-p 'org-change-overview-mode)
+	(org-change-overview--refresh-if-stale)))))
 
 (defun org-change--overview-update ()
   "Refresh the overview, if one is open on this buffer.
@@ -1543,6 +1574,30 @@ Moving through the overview then moves point to the matching
 change without leaving the overview window."
   (when (derived-mode-p 'org-change-overview-mode)
     (org-change-overview--show-in-source)))
+
+(defun org-change-overview--entry-line-p ()
+  "Non-nil when the line at point lists a change."
+  (get-text-property (line-beginning-position) 'org-change-marker))
+
+(defun org-change-overview-next ()
+  "Move to the next change listed in the overview.
+The source buffer follows, as it does for the arrow keys.  Point
+stays put when this line is the last."
+  (interactive)
+  (let ((origin (point)))
+    (forward-line 1)
+    (unless (org-change-overview--entry-line-p)
+      (goto-char origin)
+      (message "No next change"))))
+
+(defun org-change-overview-previous ()
+  "Move to the previous change listed in the overview.
+The source buffer follows, as it does for the arrow keys.  Point
+stays put when this line is the first."
+  (interactive)
+  (if (= (line-beginning-position) (point-min))
+      (message "No previous change")
+    (forward-line -1)))
 
 (defun org-change-overview--apply (accept)
   "Accept or reject the change listed on this line, in its own buffer.
@@ -1675,6 +1730,8 @@ customized."
   (let ((map (make-sparse-keymap)))
     (set-keymap-parent map special-mode-map)
     (define-key map (kbd "RET") #'org-change-overview-goto)
+    (define-key map "n" #'org-change-overview-next)
+    (define-key map "p" #'org-change-overview-previous)
     (define-key map "e" #'org-change-overview-edit)
     (define-key map "a" #'org-change-overview-filter)
     (dolist (row `((,org-change-accept-key . org-change-overview-accept)
@@ -1692,8 +1749,11 @@ both as they are in the text and without their prefix.")
 (define-derived-mode org-change-overview-mode special-mode "Org Change"
   "Major mode for the buffer listing the changes of another buffer.
 
-Move with the arrow keys: the source buffer follows, showing the
-change on the current line.  Press \\[org-change-overview-goto] to
+Move with \\[org-change-overview-next] and \\[org-change-overview-previous], or with the arrow keys: the source
+buffer follows, showing the change on the current line.  The list
+is rebuilt whenever you enter or leave the window and the text has
+been edited meanwhile, so it keeps up with the buffer without a
+manual refresh.  Press \\[org-change-overview-goto] to
 jump into the source at that change, \\[org-change-overview-edit]
 to edit it there (accepting or rejecting returns here, and
 \\<org-change-mode-map>\\[org-change-abort-edit]\
@@ -1707,7 +1767,9 @@ prefix as well."
   (setq truncate-lines t)
   (setq-local revert-buffer-function
 	      (lambda (&rest _) (org-change-overview--render)))
-  (add-hook 'post-command-hook #'org-change-overview--follow nil t))
+  (add-hook 'post-command-hook #'org-change-overview--follow nil t)
+  (add-hook 'window-selection-change-functions
+	    #'org-change-overview--selection-change nil t))
 
 (defun org-change-overview ()
   "List every change of this buffer, one line each, in a side window.

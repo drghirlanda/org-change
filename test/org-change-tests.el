@@ -1686,6 +1686,55 @@ works down the list without having to move."
   (org-change-tests--with-overview "a {!x!}{!y!} b"
     (should (memq #'org-change-overview--follow post-command-hook))))
 
+(ert-deftest org-change-test-overview-next-and-previous ()
+  "`n' and `p' step from entry to entry in the list."
+  (org-change-tests--with-overview "a {!x!}{!y!} b {!p!}{!q!} c"
+    (should (= (line-number-at-pos) 1))
+    (org-change-overview-next)
+    (should (= (line-number-at-pos) 2))
+    (org-change-overview-previous)
+    (should (= (line-number-at-pos) 1))))
+
+(ert-deftest org-change-test-overview-next-stops-at-the-end ()
+  "Stepping past the last or before the first entry leaves point alone."
+  (org-change-tests--with-overview "a {!x!}{!y!} b {!p!}{!q!} c"
+    (org-change-overview-previous)
+    (should (= (line-number-at-pos) 1))
+    (org-change-overview-next)
+    (org-change-overview-next)
+    (should (= (line-number-at-pos) 2))))
+
+(ert-deftest org-change-test-overview-next-follows-source ()
+  "Stepping with `n' moves source point onto that line's change."
+  (org-change-tests--with-overview "a {!x!}{!y!} b {!p!}{!q!} c"
+    (org-change-overview-next)
+    (org-change-overview--follow)
+    (should (equal (with-current-buffer source (org-change--at-change))
+		   (cons 16 26)))))
+
+(ert-deftest org-change-test-overview-refreshes-when-stale ()
+  "A change added to the source shows up when the overview is entered."
+  (org-change-tests--with-overview "a {!x!}{!y!} b"
+    (should (equal (org-change-tests--overview-lines) '("x")))
+    (with-current-buffer source
+      (goto-char (point-max))
+      (insert " {!p!}{!q!}"))
+    (org-change-overview--refresh-if-stale)
+    (should (equal (org-change-tests--overview-lines) '("x" "p")))))
+
+(ert-deftest org-change-test-overview-refresh-skips-unedited-source ()
+  "An untouched source leaves the list alone, and the cursor on its line."
+  (org-change-tests--with-overview "a {!x!}{!y!} b {!p!}{!q!} c"
+    (forward-line 1)
+    (org-change-overview--refresh-if-stale)
+    (should (= (line-number-at-pos) 2))))
+
+(ert-deftest org-change-test-overview-selection-hook-installed ()
+  "`org-change-overview-mode' installs the window-selection hook."
+  (org-change-tests--with-overview "a {!x!}{!y!} b"
+    (should (memq #'org-change-overview--selection-change
+		  window-selection-change-functions))))
+
 (ert-deftest org-change-test-overview-hides-deleted-by-default ()
   "Without `org-change-show-deleted', a replacement shows only its new text."
   (let ((org-change-show-deleted nil))

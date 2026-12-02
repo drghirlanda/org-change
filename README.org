@@ -88,14 +88,14 @@ Point lands at the beginning of the change. If point is inside a change, these m
 ** Overview of all changes
 
 Press ~C-` o~ to open a side window listing every change in the buffer, one line each, prefixed with the line it is on. A change is summarized by the first line of its new text; a deletion, having none, is shown as its old text behind the deleted marker (=✗old text=). When ~org-change-show-deleted~ is on (see [[Showing deleted text]]), a replacement shows its removed text as well, as =new✗old=; an annotation, whose two sides are the same, is still shown just once. The window is selected right away, so you can start moving through the list. In it:
-- ~up~ / ~down~ :: move from change to change. The buffer being reviewed follows along, showing (and revealing, if folded) the change on the current line, so you preview each without leaving the list.
+- ~n~ / ~p~, or ~up~ / ~down~ :: move from change to change. The buffer being reviewed follows along, showing (and revealing, if folded) the change on the current line, so you preview each without leaving the list.
 - ~RET~ :: jump into the buffer being reviewed, at the change on this line.
 - ~e~ :: edit the change on this line. Focus moves to it in the source window, with point in its new text, so you can type. Accepting or rejecting it there (with the usual keys) returns you to the list; ~C-` g~ instead aborts, restoring the change to how it was when you started, and returns you to the list.
 - ~a~ :: filter the list to one author, to the unattributed changes, or back to all.
 - ~k~ / ~x~ :: accept or reject the change on this line. It acts on the buffer being reviewed and moves point to the next change. There is nothing to type in the list, so the accept and reject keys work without their ~C-`~ prefix; the full sequences work too, and both follow the keys you have customized.
-- ~g~ :: refresh the list, if you have edited the buffer since opening it.
+- ~g~ :: refresh the list by hand, without leaving the window.
 - ~q~ :: close the window.
-Accepting or rejecting from the list refreshes it and leaves the cursor where it is, so the next change moves up into place: you can work down a document without moving at all. The list also keeps up with the buffer itself: accepting or rejecting there, whether one change or a whole region, refreshes it, so it never shows a change that is gone. It does not follow other edits, so press ~g~ after adding changes. The width and the side of the frame the window opens on are ~org-change-overview-width~ and ~org-change-overview-side~.
+Accepting or rejecting from the list refreshes it and leaves the cursor where it is, so the next change moves up into place: you can work down a document without moving at all. The list also keeps up with the buffer itself: accepting or rejecting there, whether one change or a whole region, refreshes it, so it never shows a change that is gone. It keeps up with other edits too: whenever you enter or leave the window, the list is rebuilt if the text has moved on in the meantime, so a change you have just added or reworded is there when you come to review it. The width and the side of the frame the window opens on are ~org-change-overview-width~ and ~org-change-overview-side~.
 
 ** Counting changes
 
